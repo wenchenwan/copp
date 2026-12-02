@@ -60,7 +60,7 @@ function Convert-CoppDocs {
     $converted = $converted -replace '\[`CoppStatus::Ok`\]', '`COPP_STATUS_OK`'
     $converted = $converted -replace '\[`([^`\]]+)`\]\([^)]*\)', '`$1`'
     $converted = $converted -replace '\[`([^`\]]+)`\]', '`$1`'
-    $converted = $converted -replace '(?m)^ \* # Safety\s*$', ' * \warning Safety'
+    $converted = $converted -replace '(?m)^ \* # Safety\s*$', ' * \par Safety'
     $converted = $converted -replace '(?m)^ \* # Errors\s*$', ' * \par Errors'
     $converted = $converted -replace '(?m)^ \* # Parameters\s*$', ' * \par Parameters'
     $converted = $converted -replace '(?m)^ \* # Returns\s*$', ' * \par Returns'
@@ -238,6 +238,7 @@ $blocks = @{
     CoppClarabelSolverStatus = Get-CoppBlock "CoppClarabelSolverStatus" "typedef enum CoppClarabelSolverStatus\s*\{.*?\}\s*CoppClarabelSolverStatus;"
     CoppPath = Get-CoppBlock "CoppPath" "typedef struct CoppPath\s+CoppPath;"
     CoppRobot = Get-CoppBlock "CoppRobot" "typedef struct CoppRobot\s+CoppRobot;"
+    CoppJet3 = Get-CoppBlock "CoppJet3" "typedef struct CoppJet3\s*\{.*?\}\s*CoppJet3;"
     CoppMatrixLayout = Get-CoppBlock "CoppMatrixLayout" "typedef enum CoppMatrixLayout\s*\{.*?\}\s*CoppMatrixLayout;"
     CoppVecF64 = Get-CoppBlock "CoppVecF64" "typedef struct CoppVecF64\s*\{.*?\}\s*CoppVecF64;"
     CoppVecUsize = Get-CoppBlock "CoppVecUsize" "typedef struct CoppVecUsize\s*\{.*?\}\s*CoppVecUsize;"
@@ -245,7 +246,11 @@ $blocks = @{
     CoppMatrixViewF64 = Get-CoppBlock "CoppMatrixViewF64" "typedef struct CoppMatrixViewF64\s*\{.*?\}\s*CoppMatrixViewF64;"
     CoppSliceF64 = Get-CoppBlock "CoppSliceF64" "typedef struct CoppSliceF64\s*\{.*?\}\s*CoppSliceF64;"
     CoppSliceMutF64 = Get-CoppBlock "CoppSliceMutF64" "typedef struct CoppSliceMutF64\s*\{.*?\}\s*CoppSliceMutF64;"
+    CoppSliceUsize = Get-CoppBlock "CoppSliceUsize" "typedef struct CoppSliceUsize\s*\{.*?\}\s*CoppSliceUsize;"
     CoppPathOptions = Get-CoppBlock "CoppPathOptions" "typedef struct CoppPathOptions\s*\{.*?\}\s*CoppPathOptions;"
+    CoppSmoothingOptions = Get-CoppBlock "CoppSmoothingOptions" "typedef struct CoppSmoothingOptions\s*\{.*?\}\s*CoppSmoothingOptions;"
+    CoppSmoothingReport = Get-CoppBlock "CoppSmoothingReport" "typedef struct CoppSmoothingReport\s*\{.*?\}\s*CoppSmoothingReport;"
+    CoppPathParametricFn = Get-CoppBlock "CoppPathParametricFn" "typedef enum CoppStatus\s+\(\*CoppPathParametricFn\)\(.*?\);"
     CoppPathEvaluate2ndFn = Get-CoppBlock "CoppPathEvaluate2ndFn" "typedef enum CoppStatus\s+\(\*CoppPathEvaluate2ndFn\)\(.*?\);"
     CoppPathEvaluate3rdFn = Get-CoppBlock "CoppPathEvaluate3rdFn" "typedef enum CoppStatus\s+\(\*CoppPathEvaluate3rdFn\)\(.*?\);"
     CoppInverseDynamicsFn = Get-CoppBlock "CoppInverseDynamicsFn" "typedef enum CoppStatus\s+\(\*CoppInverseDynamicsFn\)\(.*?\);"
@@ -284,7 +289,13 @@ $functions = @{
     copp_set_last_error_message = Get-CoppFunction "copp_set_last_error_message"
     copp_set_last_error_message_n = Get-CoppFunction "copp_set_last_error_message_n"
     copp_path_default_options = Get-CoppFunction "copp_path_default_options"
+    copp_path_from_waypoints_interpolating = Get-CoppFunction "copp_path_from_waypoints_interpolating"
     copp_path_from_waypoints = Get-CoppFunction "copp_path_from_waypoints"
+    copp_smoothing_default_options = Get-CoppFunction "copp_smoothing_default_options"
+    copp_path_from_waypoints_fitting = Get-CoppFunction "copp_path_from_waypoints_fitting"
+    copp_path_smoothing_report = Get-CoppFunction "copp_path_smoothing_report"
+    copp_smoothing_report_free = Get-CoppFunction "copp_smoothing_report_free"
+    copp_path_from_parametric = Get-CoppFunction "copp_path_from_parametric"
     copp_path_from_evaluator_2nd = Get-CoppFunction "copp_path_from_evaluator_2nd"
     copp_path_from_evaluator_3rd = Get-CoppFunction "copp_path_from_evaluator_3rd"
     copp_path_dim = Get-CoppFunction "copp_path_dim"
@@ -311,6 +322,8 @@ $functions = @{
     copp_robot_acc_constraints_at = Get-CoppFunction "copp_robot_acc_constraints_at"
     copp_robot_jerk_constraints_at = Get-CoppFunction "copp_robot_jerk_constraints_at"
     copp_robot_jerk_linear_constraints_at = Get-CoppFunction "copp_robot_jerk_linear_constraints_at"
+    copp_robot_exceed_topp2 = Get-CoppFunction "copp_robot_exceed_topp2"
+    copp_robot_exceed_topp3 = Get-CoppFunction "copp_robot_exceed_topp3"
     copp_robot_clear_constraints = Get-CoppFunction "copp_robot_clear_constraints"
     copp_robot_pop_front_n = Get-CoppFunction "copp_robot_pop_front_n"
     copp_robot_pop_back_n = Get-CoppFunction "copp_robot_pop_back_n"
@@ -360,6 +373,284 @@ $functions = @{
     topp2_ra = Get-CoppFunction "topp2_ra"
 }
 
+$jet3Helpers = @"
+#ifdef __cplusplus
+}
+#endif
+
+/**
+ * Construct a constant automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_constant(double x)
+{
+    struct CoppJet3 out = {x, 0.0, 0.0, 0.0};
+    return out;
+}
+
+/**
+ * Add two automatic-differentiation scalars.
+ */
+static inline struct CoppJet3 copp_add(struct CoppJet3 a, struct CoppJet3 b)
+{
+    struct CoppJet3 out = {a.v + b.v, a.d1 + b.d1, a.d2 + b.d2, a.d3 + b.d3};
+    return out;
+}
+
+/**
+ * Add a floating-point constant to an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_add_f64(struct CoppJet3 a, double b)
+{
+    struct CoppJet3 out = {a.v + b, a.d1, a.d2, a.d3};
+    return out;
+}
+
+/**
+ * Subtract two automatic-differentiation scalars.
+ */
+static inline struct CoppJet3 copp_sub(struct CoppJet3 a, struct CoppJet3 b)
+{
+    struct CoppJet3 out = {a.v - b.v, a.d1 - b.d1, a.d2 - b.d2, a.d3 - b.d3};
+    return out;
+}
+
+/**
+ * Subtract a floating-point constant from an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_sub_f64(struct CoppJet3 a, double b)
+{
+    struct CoppJet3 out = {a.v - b, a.d1, a.d2, a.d3};
+    return out;
+}
+
+/**
+ * Subtract an automatic-differentiation scalar from a floating-point constant.
+ */
+static inline struct CoppJet3 copp_f64_sub(double a, struct CoppJet3 b)
+{
+    struct CoppJet3 out = {a - b.v, -b.d1, -b.d2, -b.d3};
+    return out;
+}
+
+/**
+ * Negate an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_neg(struct CoppJet3 x)
+{
+    struct CoppJet3 out = {-x.v, -x.d1, -x.d2, -x.d3};
+    return out;
+}
+
+/**
+ * Multiply two automatic-differentiation scalars.
+ */
+static inline struct CoppJet3 copp_mul(struct CoppJet3 a, struct CoppJet3 b)
+{
+    struct CoppJet3 out = {
+        a.v * b.v,
+        a.d1 * b.v + a.v * b.d1,
+        a.d2 * b.v + 2.0 * a.d1 * b.d1 + a.v * b.d2,
+        a.d3 * b.v + 3.0 * (a.d2 * b.d1 + a.d1 * b.d2) + a.v * b.d3};
+    return out;
+}
+
+/**
+ * Multiply an automatic-differentiation scalar by a floating-point constant.
+ */
+static inline struct CoppJet3 copp_mul_f64(struct CoppJet3 a, double b)
+{
+    struct CoppJet3 out = {a.v * b, a.d1 * b, a.d2 * b, a.d3 * b};
+    return out;
+}
+
+/**
+ * Divide a floating-point constant by an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_f64_div(double a, struct CoppJet3 b)
+{
+    const double inv = 1.0 / b.v;
+    const double inv2 = inv * inv;
+    const double inv3 = inv2 * inv;
+    const double inv4 = inv3 * inv;
+    const double d1sq = b.d1 * b.d1;
+    struct CoppJet3 out = {
+        a * inv,
+        -a * inv2 * b.d1,
+        a * (2.0 * inv3 * d1sq - inv2 * b.d2),
+        a * (-6.0 * inv4 * d1sq * b.d1 + 6.0 * inv3 * b.d1 * b.d2 - inv2 * b.d3)};
+    return out;
+}
+
+/**
+ * Divide an automatic-differentiation scalar by a floating-point constant.
+ */
+static inline struct CoppJet3 copp_div_f64(struct CoppJet3 a, double b)
+{
+    return copp_mul_f64(a, 1.0 / b);
+}
+
+/**
+ * Divide two automatic-differentiation scalars.
+ */
+static inline struct CoppJet3 copp_div(struct CoppJet3 a, struct CoppJet3 b)
+{
+    return copp_mul(a, copp_f64_div(1.0, b));
+}
+
+/**
+ * Apply sine to an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_sin(struct CoppJet3 x)
+{
+    const double sv = sin(x.v);
+    const double cv = cos(x.v);
+    const double d1sq = x.d1 * x.d1;
+    struct CoppJet3 out = {
+        sv,
+        cv * x.d1,
+        -sv * d1sq + cv * x.d2,
+        -cv * d1sq * x.d1 - 3.0 * sv * x.d1 * x.d2 + cv * x.d3};
+    return out;
+}
+
+/**
+ * Apply cosine to an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_cos(struct CoppJet3 x)
+{
+    const double sv = sin(x.v);
+    const double cv = cos(x.v);
+    const double d1sq = x.d1 * x.d1;
+    struct CoppJet3 out = {
+        cv,
+        -sv * x.d1,
+        -cv * d1sq - sv * x.d2,
+        sv * d1sq * x.d1 - 3.0 * cv * x.d1 * x.d2 - sv * x.d3};
+    return out;
+}
+
+/**
+ * Apply exponential to an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_exp(struct CoppJet3 x)
+{
+    const double ev = exp(x.v);
+    const double d1sq = x.d1 * x.d1;
+    struct CoppJet3 out = {
+        ev,
+        ev * x.d1,
+        ev * (d1sq + x.d2),
+        ev * (d1sq * x.d1 + 3.0 * x.d1 * x.d2 + x.d3)};
+    return out;
+}
+
+/**
+ * Apply natural logarithm to an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_log(struct CoppJet3 x)
+{
+    const double inv = 1.0 / x.v;
+    const double inv2 = inv * inv;
+    const double inv3 = inv2 * inv;
+    const double d1sq = x.d1 * x.d1;
+    struct CoppJet3 out = {
+        log(x.v),
+        inv * x.d1,
+        -inv2 * d1sq + inv * x.d2,
+        2.0 * inv3 * d1sq * x.d1 - 3.0 * inv2 * x.d1 * x.d2 + inv * x.d3};
+    return out;
+}
+
+/**
+ * Apply square root to an automatic-differentiation scalar.
+ */
+static inline struct CoppJet3 copp_sqrt(struct CoppJet3 x)
+{
+    const double sqrtv = sqrt(x.v);
+    const double inv_sqrt = 1.0 / sqrtv;
+    const double inv_v_sqrt = inv_sqrt / x.v;
+    const double inv_v2_sqrt = inv_v_sqrt / x.v;
+    const double d1sq = x.d1 * x.d1;
+    struct CoppJet3 out = {
+        sqrtv,
+        0.5 * inv_sqrt * x.d1,
+        -0.25 * inv_v_sqrt * d1sq + 0.5 * inv_sqrt * x.d2,
+        0.375 * inv_v2_sqrt * d1sq * x.d1 - 0.75 * inv_v_sqrt * x.d1 * x.d2 + 0.5 * inv_sqrt * x.d3};
+    return out;
+}
+
+/**
+ * Raise an automatic-differentiation scalar to an integer power.
+ */
+static inline struct CoppJet3 copp_powi(struct CoppJet3 x, int n)
+{
+    if (n == 0) {
+        return copp_constant(1.0);
+    }
+
+    const double nf = (double)n;
+    const double coeff2 = nf * (nf - 1.0);
+    const double coeff3 = coeff2 * (nf - 2.0);
+    const double dv = nf * pow(x.v, nf - 1.0);
+    const double ddv = coeff2 == 0.0 ? 0.0 : coeff2 * pow(x.v, nf - 2.0);
+    const double dddv = coeff3 == 0.0 ? 0.0 : coeff3 * pow(x.v, nf - 3.0);
+    const double d1sq = x.d1 * x.d1;
+    struct CoppJet3 out = {
+        pow(x.v, (double)n),
+        dv * x.d1,
+        ddv * d1sq + dv * x.d2,
+        dddv * d1sq * x.d1 + 3.0 * ddv * x.d1 * x.d2 + dv * x.d3};
+    return out;
+}
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+"@
+
+$cargoToml = [System.IO.File]::ReadAllText((Join-Path $repoRoot "Cargo.toml"), [System.Text.Encoding]::UTF8)
+$packageSection = [regex]::Match($cargoToml, '(?ms)^\[package\][ \t]*\r?$(.*?)(?=^\[|\z)')
+if (-not $packageSection.Success) {
+    throw "Could not find [package] in Cargo.toml"
+}
+$packageVersion = [regex]::Match($packageSection.Groups[1].Value, '(?m)^[ \t]*version[ \t]*=[ \t]*"([^"]+)"')
+if (-not $packageVersion.Success) {
+    throw "Could not find [package].version in Cargo.toml"
+}
+$coppVersion = $packageVersion.Groups[1].Value
+$coppVersionParts = [regex]::Match($coppVersion, '^(\d+)\.(\d+)\.(\d+)')
+if (-not $coppVersionParts.Success) {
+    throw "Cargo.toml [package].version '$coppVersion' does not start with MAJOR.MINOR.PATCH"
+}
+$versionMacros = @"
+/**
+ * Major version of the COPP headers.
+ *
+ * The ``COPP_VERSION_*`` macros are generated from the COPP package version
+ * together with these headers. Compare ``COPP_VERSION_STRING`` with
+ * ``copp_version()`` to detect a header/library version mismatch at run time.
+ */
+#define COPP_VERSION_MAJOR $($coppVersionParts.Groups[1].Value)
+
+/**
+ * Minor version of the COPP headers.
+ */
+#define COPP_VERSION_MINOR $($coppVersionParts.Groups[2].Value)
+
+/**
+ * Patch version of the COPP headers.
+ */
+#define COPP_VERSION_PATCH $($coppVersionParts.Groups[3].Value)
+
+/**
+ * Full version string of the COPP headers.
+ *
+ * A library that matches these headers returns the same string from
+ * `copp_version()`.
+ */
+#define COPP_VERSION_STRING "$coppVersion"
+"@
+
 Write-CoppUmbrellaHeader
 
 Write-CoppHeader "core.h" "COPP_CORE_H" @(
@@ -377,6 +668,7 @@ Write-CoppHeader "core.h" "COPP_CORE_H" @(
     $functions.copp_set_last_error_message,
     $functions.copp_set_last_error_message_n,
     $functions.copp_version,
+    $versionMacros,
     $blocks.CoppVerbosity,
     $blocks.CoppClarabelDirectSolveMethod,
     $blocks.CoppClarabelSolverStatus,
@@ -416,6 +708,7 @@ Write-CoppHeader "core.h" "COPP_CORE_H" @(
 "@,
     $blocks.CoppSliceF64,
     $blocks.CoppSliceMutF64,
+    $blocks.CoppSliceUsize,
     $blocks.CoppVecF64,
     $blocks.CoppVecUsize,
     $blocks.CoppMatrixF64,
@@ -437,16 +730,28 @@ struct CoppProfile3rd;
 
 Write-CoppHeader "path.h" "COPP_PATH_H" @(
     "<stddef.h>",
+    "<math.h>",
     '"copp/core.h"'
 ) (Join-CoppBlocks @(
     $blocks.CoppPath,
+    $blocks.CoppJet3,
     $blocks.CoppPathOutOfRangeMode,
     $blocks.CoppPathParametrization,
     $blocks.CoppPathOptions,
+    $blocks.CoppPathParametricFn,
     $blocks.CoppPathEvaluate2ndFn,
     $blocks.CoppPathEvaluate3rdFn,
+    $jet3Helpers,
     $functions.copp_path_default_options,
+    $functions.copp_path_from_waypoints_interpolating,
     $functions.copp_path_from_waypoints,
+    $blocks.CoppSmoothingOptions,
+    $blocks.CoppSmoothingReport,
+    $functions.copp_smoothing_default_options,
+    $functions.copp_path_from_waypoints_fitting,
+    $functions.copp_path_smoothing_report,
+    $functions.copp_smoothing_report_free,
+    $functions.copp_path_from_parametric,
     $functions.copp_path_from_evaluator_2nd,
     $functions.copp_path_from_evaluator_3rd,
     $functions.copp_path_dim,
@@ -482,6 +787,8 @@ Write-CoppHeader "robot.h" "COPP_ROBOT_H" @(
     $functions.copp_robot_acc_constraints_at,
     $functions.copp_robot_jerk_constraints_at,
     $functions.copp_robot_jerk_linear_constraints_at,
+    $functions.copp_robot_exceed_topp2,
+    $functions.copp_robot_exceed_topp3,
     $functions.copp_robot_clear_constraints,
     $functions.copp_robot_pop_front_n,
     $functions.copp_robot_pop_back_n,
@@ -586,8 +893,7 @@ Write-CoppHeader "copp3.h" "COPP_COPP3_H" @(
     "<stdbool.h>",
     "<stdint.h>",
     '"copp/core.h"',
-    '"copp/formulation.h"',
-    '"copp/topp3.h"'
+    '"copp/formulation.h"'
 ) (Join-CoppBlocks @(
     $blocks.Copp3SocpResult,
     $functions.copp3_socp,

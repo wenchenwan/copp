@@ -212,6 +212,8 @@ pub enum CoppStatus {
     PathSingularSystem = 307,
     /// Requested path derivative order is not supported by this path.
     PathUnsupportedDerivativeOrder = 308,
+    /// Tolerance-bounded waypoint fitting failed.
+    PathSmoothing = 309,
 
     /// Solver reported infeasibility.
     SolverInfeasible = 400,
@@ -270,6 +272,7 @@ impl CoppStatus {
             Self::PathUnsupportedBoundary => c"path error: unsupported boundary",
             Self::PathSingularSystem => c"path error: singular system",
             Self::PathUnsupportedDerivativeOrder => c"path error: unsupported derivative order",
+            Self::PathSmoothing => c"path error: smoothing failed",
             Self::SolverInfeasible => c"solver error: infeasible",
             Self::SolverUnbounded => c"solver error: unbounded",
             Self::SolverInvalidInput => c"solver error: invalid input",
@@ -352,6 +355,8 @@ impl From<&PathError> for CoppStatus {
             PathError::OutOfRangeS { .. } => Self::PathOutOfRangeS,
             PathError::UnsupportedBoundary { .. } => Self::PathUnsupportedBoundary,
             PathError::SingularSystem => Self::PathSingularSystem,
+            PathError::EvaluatorError { .. } => Self::SolverOther,
+            PathError::Smoothing { .. } => Self::PathSmoothing,
         };
         set_last_error_message(status, error.to_string());
         status
@@ -390,6 +395,41 @@ pub extern "C" fn copp_last_error_message_len() -> usize {
 /// excluding the terminating null byte, even when `capacity` is too small.
 /// If `buffer` is non-null and `capacity > 0`, COPP always writes a
 /// null-terminated, possibly truncated UTF-8 prefix.
+///
+/// # Example
+/// The example below reports both the portable status string and the
+/// thread-local detail, then copies the detail into caller-owned storage.
+/// Inline snippets elsewhere in this reference use `check(...)` as shorthand
+/// for this kind of status handling.
+///
+/// ```c
+/// static int check(enum CoppStatus status)
+/// {
+///     if (status == COPP_STATUS_OK) {
+///         return 0;
+///     }
+///
+///     fprintf(stderr, "status: %s\n", copp_status_message(status));
+///     fprintf(stderr, "detail: %s\n", copp_last_error_message());
+///     return 1;
+/// }
+///
+/// size_t robot_len = 0;
+/// enum CoppStatus status = copp_robot_len(NULL, &robot_len);
+/// if (check(status)) {
+///     return 1;
+/// }
+///
+/// size_t message_len = 0;
+/// copp_last_error_message_copy(NULL, 0, &message_len);
+///
+/// char *message = malloc(message_len + 1);
+/// if (message != NULL) {
+///     copp_last_error_message_copy(message, message_len + 1, NULL);
+///     fprintf(stderr, "owned detail: %s\n", message);
+///     free(message);
+/// }
+/// ```
 ///
 /// # Safety
 /// `buffer` must be valid for `capacity` writable bytes when `capacity > 0`.
@@ -449,6 +489,33 @@ pub extern "C" fn copp_clear_last_error() {
 /// sequences. Interior null bytes cannot appear in this C-string variant; use
 /// `copp_set_last_error_message_n` when the message length is known.
 ///
+/// # Example
+/// The example below sets callback-specific detail before returning a non-OK
+/// status to COPP.
+///
+/// ```c
+/// static enum CoppStatus my_inverse_dynamics(
+///     void *user_data,
+///     size_t dim,
+///     const double *q,
+///     const double *dq,
+///     const double *ddq,
+///     double *tau)
+/// {
+///     if (dim > 0 && (q == NULL || dq == NULL || ddq == NULL || tau == NULL)) {
+///         copp_set_last_error_message(
+///             COPP_STATUS_ROBOT_DYNAMICS_ERROR,
+///             "inverse dynamics callback received a null vector");
+///         return COPP_STATUS_ROBOT_DYNAMICS_ERROR;
+///     }
+///
+///     for (size_t i = 0; i < dim; ++i) {
+///         tau[i] = ddq[i];
+///     }
+///     return COPP_STATUS_OK;
+/// }
+/// ```
+///
 /// # Safety
 /// `message` must point to a null-terminated byte string when non-null.
 #[unsafe(no_mangle)]
@@ -499,5 +566,27 @@ unsafe fn ptr_copy_nonoverlapping(src: *const u8, dst: *mut u8, len: usize) {
     // contract to the standard library primitive.
     unsafe {
         std::ptr::copy_nonoverlapping(src, dst, len);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smoothing_path_error_maps_to_path_smoothing() {
+        clear_last_error();
+        let error = PathError::Smoothing {
+            message: "segment budget exhausted".into(),
+        };
+
+        let status = CoppStatus::from(&error);
+
+        assert_eq!(status, CoppStatus::PathSmoothing);
+        assert_eq!(status as i32, 309);
+        assert_eq!(status.message(), c"path error: smoothing failed");
+        assert_eq!(copp_last_error_code(), CoppStatus::PathSmoothing);
+        assert_eq!(current_last_error_message_lossy(), Some(error.to_string()));
+        clear_last_error();
     }
 }

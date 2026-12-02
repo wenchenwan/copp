@@ -149,6 +149,10 @@ typedef enum CoppStatus {
      */
     COPP_STATUS_PATH_UNSUPPORTED_DERIVATIVE_ORDER = 308,
     /**
+     * Tolerance-bounded waypoint fitting failed.
+     */
+    COPP_STATUS_PATH_SMOOTHING = 309,
+    /**
      * Solver reported infeasibility.
      */
     COPP_STATUS_SOLVER_INFEASIBLE = 400,
@@ -220,7 +224,42 @@ size_t copp_last_error_message_len(void);
  * If `buffer` is non-null and `capacity > 0`, COPP always writes a
  * null-terminated, possibly truncated UTF-8 prefix.
  *
- * \warning Safety
+ * # Example
+ * The example below reports both the portable status string and the
+ * thread-local detail, then copies the detail into caller-owned storage.
+ * Inline snippets elsewhere in this reference use `check(...)` as shorthand
+ * for this kind of status handling.
+ *
+ * ```c
+ * static int check(enum CoppStatus status)
+ * {
+ *     if (status == COPP_STATUS_OK) {
+ *         return 0;
+ *     }
+ *
+ *     fprintf(stderr, "status: %s\n", copp_status_message(status));
+ *     fprintf(stderr, "detail: %s\n", copp_last_error_message());
+ *     return 1;
+ * }
+ *
+ * size_t robot_len = 0;
+ * enum CoppStatus status = copp_robot_len(NULL, &robot_len);
+ * if (check(status)) {
+ *     return 1;
+ * }
+ *
+ * size_t message_len = 0;
+ * copp_last_error_message_copy(NULL, 0, &message_len);
+ *
+ * char *message = malloc(message_len + 1);
+ * if (message != NULL) {
+ *     copp_last_error_message_copy(message, message_len + 1, NULL);
+ *     fprintf(stderr, "owned detail: %s\n", message);
+ *     free(message);
+ * }
+ * ```
+ *
+ * \par Safety
  * `buffer` must be valid for `capacity` writable bytes when `capacity > 0`.
  * `out_len`, when non-null, must be valid for one `size_t` write.
  */
@@ -238,7 +277,34 @@ void copp_clear_last_error(void);
  * sequences. Interior null bytes cannot appear in this C-string variant; use
  * `copp_set_last_error_message_n` when the message length is known.
  *
- * \warning Safety
+ * # Example
+ * The example below sets callback-specific detail before returning a non-OK
+ * status to COPP.
+ *
+ * ```c
+ * static enum CoppStatus my_inverse_dynamics(
+ *     void *user_data,
+ *     size_t dim,
+ *     const double *q,
+ *     const double *dq,
+ *     const double *ddq,
+ *     double *tau)
+ * {
+ *     if (dim > 0 && (q == NULL || dq == NULL || ddq == NULL || tau == NULL)) {
+ *         copp_set_last_error_message(
+ *             COPP_STATUS_ROBOT_DYNAMICS_ERROR,
+ *             "inverse dynamics callback received a null vector");
+ *         return COPP_STATUS_ROBOT_DYNAMICS_ERROR;
+ *     }
+ *
+ *     for (size_t i = 0; i < dim; ++i) {
+ *         tau[i] = ddq[i];
+ *     }
+ *     return COPP_STATUS_OK;
+ * }
+ * ```
+ *
+ * \par Safety
  * `message` must point to a null-terminated byte string when non-null.
  */
 enum CoppStatus copp_set_last_error_message(enum CoppStatus status, const char *message);
@@ -250,7 +316,7 @@ enum CoppStatus copp_set_last_error_message(enum CoppStatus status, const char *
  * sequences, interior null bytes are replaced, and the stored message is
  * capped at 64 KiB.
  *
- * \warning Safety
+ * \par Safety
  * `message` must be valid for `len` reads when `len > 0`.
  */
 enum CoppStatus copp_set_last_error_message_n(enum CoppStatus status,
@@ -263,6 +329,33 @@ enum CoppStatus copp_set_last_error_message_n(enum CoppStatus status,
  * The returned pointer is a static null-terminated string owned by the library.
  */
 const char *copp_version(void);
+
+/**
+ * Major version of the COPP headers.
+ *
+ * The `COPP_VERSION_*` macros are generated from the COPP package version
+ * together with these headers. Compare `COPP_VERSION_STRING` with
+ * `copp_version()` to detect a header/library version mismatch at run time.
+ */
+#define COPP_VERSION_MAJOR 0
+
+/**
+ * Minor version of the COPP headers.
+ */
+#define COPP_VERSION_MINOR 2
+
+/**
+ * Patch version of the COPP headers.
+ */
+#define COPP_VERSION_PATCH 3
+
+/**
+ * Full version string of the COPP headers.
+ *
+ * A library that matches these headers returns the same string from
+ * copp_version().
+ */
+#define COPP_VERSION_STRING "0.2.3"
 
 /**
  * C ABI verbosity level for solver diagnostics.
@@ -599,7 +692,7 @@ typedef struct CoppClarabelOptions {
  * Defaults use COPP's default Clarabel settings and accept `Solved` and
  * `AlmostSolved` statuses.
  *
- * \warning Safety
+ * \par Safety
  * `out_options` must be valid for one `CoppClarabelOptions` write.
  */
 enum CoppStatus copp_clarabel_default_options(struct CoppClarabelOptions *out_options);
@@ -643,6 +736,17 @@ typedef enum CoppMatrixLayout {
  * selected layout unless `rows == 0` or `cols == 0`, in which case `data` may
  * be null. Borrowed matrix inputs must remain valid and must not be mutated
  * concurrently for the duration of the call.
+ *
+ * # Example
+ * The example below declares a borrowed column-major matrix view for a
+ * `dim x n` buffer.
+ *
+ * ```c
+ * enum { DIM = 3, N = 100 };
+ * double column_major[DIM * N];
+ * struct CoppMatrixViewF64 view =
+ *     COPP_MATRIX_VIEW_F64_COLUMN_MAJOR(column_major, DIM, N);
+ * ```
  */
 typedef struct CoppMatrixViewF64 {
     /**
@@ -735,10 +839,39 @@ typedef struct CoppSliceMutF64 {
 } CoppSliceMutF64;
 
 /**
+ * Borrowed immutable `size_t` slice passed from C to COPP.
+ *
+ * The pointer must reference at least `len` contiguous `size_t` values unless
+ * `len == 0`, in which case `data` may be null.
+ */
+typedef struct CoppSliceUsize {
+    /**
+     * Pointer to the first element.
+     */
+    const size_t *data;
+    /**
+     * Number of elements.
+     */
+    size_t len;
+} CoppSliceUsize;
+
+/**
  * Library-owned `f64` vector returned to C.
  *
  * C callers may read `data[0..len]` and must release the vector exactly once
  * with `copp_vec_f64_free`.
+ *
+ * # Example
+ * The example below reads a solver-returned vector and then releases it.
+ *
+ * ```c
+ * struct CoppVecF64 a = {0};
+ * check(topp2_ra(problem, options, &a));
+ * for (size_t k = 0; k < a.len; ++k) {
+ *     printf("a[%zu] = %.17g\n", k, a.data[k]);
+ * }
+ * copp_vec_f64_free(a);
+ * ```
  */
 typedef struct CoppVecF64 {
     /**
@@ -781,6 +914,22 @@ typedef struct CoppVecUsize {
  *
  * C callers may read `data[0..rows * cols]` using column-major indexing and
  * must release the matrix exactly once with `copp_matrix_f64_free`.
+ *
+ * # Example
+ * The example below reads a column-major path-evaluation matrix and releases
+ * all returned matrices.
+ *
+ * ```c
+ * struct CoppMatrixF64 q = {0};
+ * struct CoppMatrixF64 dq = {0};
+ * struct CoppMatrixF64 ddq = {0};
+ * check(copp_path_evaluate_up_to_2nd(path, s_slice, &q, &dq, &ddq));
+ *
+ * double q_row_i_col_j = q.data[i + j * q.rows];
+ * copp_matrix_f64_free(ddq);
+ * copp_matrix_f64_free(dq);
+ * copp_matrix_f64_free(q);
+ * ```
  */
 typedef struct CoppMatrixF64 {
     /**
@@ -805,7 +954,7 @@ typedef struct CoppMatrixF64 {
 /**
  * Release a library-owned `f64` vector returned by COPP.
  *
- * \warning Safety
+ * \par Safety
  * `vec` must either be empty/null or have been returned by a COPP C ABI
  * function. Passing arbitrary pointers or modified capacity fields is invalid.
  */
@@ -814,7 +963,7 @@ void copp_vec_f64_free(struct CoppVecF64 vec);
 /**
  * Release a library-owned `usize` vector returned by COPP.
  *
- * \warning Safety
+ * \par Safety
  * `vec` must either be empty/null or have been returned by a COPP C ABI
  * function. Passing arbitrary pointers or modified capacity fields is invalid.
  */
@@ -823,7 +972,7 @@ void copp_vec_usize_free(struct CoppVecUsize vec);
 /**
  * Release a library-owned `f64` matrix returned by COPP.
  *
- * \warning Safety
+ * \par Safety
  * `matrix` must either be empty/null or have been returned by a COPP C ABI
  * function. Passing arbitrary pointers or modified capacity fields is invalid.
  */
@@ -845,7 +994,20 @@ struct CoppProfile3rd;
  * output has length `s_len`; missing tail values are filled with zero and all
  * entries are clamped to be non-negative.
  *
- * \warning Safety
+ * # Example
+ * The example below converts an expert raw primal vector into a second-order
+ * `a(s)` profile.
+ *
+ * ```c
+ * struct CoppVecF64 a = {0};
+ * check(copp_clarabel_solution_to_profile_2nd(
+ *     n,
+ *     (struct CoppSliceF64){expert.x.data, expert.x.len},
+ *     &a));
+ * copp_vec_f64_free(a);
+ * ```
+ *
+ * \par Safety
  * `x.data` must be valid for `x.len` reads when `x.len` is non-zero.
  * `out_a` must be valid for one `CoppVecF64` write and must later be
  * released with `copp_vec_f64_free`.
@@ -862,7 +1024,22 @@ enum CoppStatus copp_clarabel_solution_to_profile_2nd(size_t s_len,
  * `(a, b, num_stationary)` profile. The station vector `s` defines the profile
  * length and interval spacing.
  *
- * \warning Safety
+ * # Example
+ * The example below converts an expert raw primal vector into a third-order
+ * `(a, b)` profile.
+ *
+ * ```c
+ * struct CoppProfile3rd profile = {{0}, {0}, 0, 0};
+ * check(copp_clarabel_solution_to_profile_3rd(
+ *     (struct CoppSliceF64){s, n},
+ *     (struct CoppSliceF64){expert.x.data, expert.x.len},
+ *     expert.profile.num_stationary_start,
+ *     expert.profile.num_stationary_end,
+ *     &profile));
+ * copp_profile_3rd_free(profile);
+ * ```
+ *
+ * \par Safety
  * `s.data` and `x.data` must be valid for their declared lengths when those
  * lengths are non-zero. `out_profile` must be valid for one `CoppProfile3rd`
  * write and must later be released with `copp_profile_3rd_free`.

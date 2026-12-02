@@ -40,6 +40,17 @@ pub enum CoppMatrixLayout {
 /// selected layout unless `rows == 0` or `cols == 0`, in which case `data` may
 /// be null. Borrowed matrix inputs must remain valid and must not be mutated
 /// concurrently for the duration of the call.
+///
+/// # Example
+/// The example below declares a borrowed column-major matrix view for a
+/// `dim x n` buffer.
+///
+/// ```c
+/// enum { DIM = 3, N = 100 };
+/// double column_major[DIM * N];
+/// struct CoppMatrixViewF64 view =
+///     COPP_MATRIX_VIEW_F64_COLUMN_MAJOR(column_major, DIM, N);
+/// ```
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct CoppMatrixViewF64 {
@@ -334,10 +345,54 @@ impl CoppSliceMutF64 {
     }
 }
 
+/// Borrowed immutable `size_t` slice passed from C to COPP.
+///
+/// The pointer must reference at least `len` contiguous `size_t` values unless
+/// `len == 0`, in which case `data` may be null.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct CoppSliceUsize {
+    /// Pointer to the first element.
+    pub data: *const usize,
+    /// Number of elements.
+    pub len: usize,
+}
+
+impl CoppSliceUsize {
+    /// Convert this C slice descriptor into an internal slice.
+    ///
+    /// # Safety
+    /// For non-empty slices, `data` must point to at least `len` contiguous
+    /// initialized `usize` values that remain valid for the returned lifetime.
+    pub(crate) unsafe fn as_slice<'a>(&self) -> Result<&'a [usize], CoppStatus> {
+        if self.len == 0 {
+            return Ok(&[]);
+        }
+        if self.data.is_null() {
+            return Err(CoppStatus::NullPointer);
+        }
+        // SAFETY: The C ABI contract requires `data` to point to at least
+        // `len` contiguous usize values for the duration of the call.
+        Ok(unsafe { slice::from_raw_parts(self.data, self.len) })
+    }
+}
+
 /// Library-owned `f64` vector returned to C.
 ///
 /// C callers may read `data[0..len]` and must release the vector exactly once
 /// with `copp_vec_f64_free`.
+///
+/// # Example
+/// The example below reads a solver-returned vector and then releases it.
+///
+/// ```c
+/// struct CoppVecF64 a = {0};
+/// check(topp2_ra(problem, options, &a));
+/// for (size_t k = 0; k < a.len; ++k) {
+///     printf("a[%zu] = %.17g\n", k, a.data[k]);
+/// }
+/// copp_vec_f64_free(a);
+/// ```
 #[repr(C)]
 #[derive(Debug)]
 pub struct CoppVecF64 {
@@ -368,6 +423,22 @@ pub struct CoppVecUsize {
 ///
 /// C callers may read `data[0..rows * cols]` using column-major indexing and
 /// must release the matrix exactly once with `copp_matrix_f64_free`.
+///
+/// # Example
+/// The example below reads a column-major path-evaluation matrix and releases
+/// all returned matrices.
+///
+/// ```c
+/// struct CoppMatrixF64 q = {0};
+/// struct CoppMatrixF64 dq = {0};
+/// struct CoppMatrixF64 ddq = {0};
+/// check(copp_path_evaluate_up_to_2nd(path, s_slice, &q, &dq, &ddq));
+///
+/// double q_row_i_col_j = q.data[i + j * q.rows];
+/// copp_matrix_f64_free(ddq);
+/// copp_matrix_f64_free(dq);
+/// copp_matrix_f64_free(q);
+/// ```
 #[repr(C)]
 #[derive(Debug)]
 pub struct CoppMatrixF64 {
@@ -549,6 +620,20 @@ impl CoppVecUsize {
         }
     }
 
+    /// Transfer ownership of a vector to C.
+    pub(crate) fn from_vec(vec: Vec<usize>) -> Self {
+        if vec.is_empty() {
+            return Self::empty();
+        }
+
+        let mut vec = ManuallyDrop::new(vec);
+        Self {
+            data: vec.as_mut_ptr(),
+            len: vec.len(),
+            capacity: vec.capacity(),
+        }
+    }
+
     /// Release a vector previously returned by COPP.
     pub(crate) fn free(self) {
         if self.data.is_null() || self.capacity == 0 || self.len > self.capacity {
@@ -657,6 +742,31 @@ mod tests {
 
         let matrix = unsafe { view.to_dmatrix().unwrap() };
         assert_eq!(matrix.as_slice(), &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+    }
+
+    #[test]
+    fn usize_slice_borrows_values_and_rejects_null_data() {
+        let values = [4_usize, 0, 2];
+        let slice = CoppSliceUsize {
+            data: values.as_ptr(),
+            len: values.len(),
+        };
+        assert_eq!(unsafe { slice.as_slice().unwrap() }, &values);
+
+        let empty = CoppSliceUsize {
+            data: ptr::null(),
+            len: 0,
+        };
+        assert!(unsafe { empty.as_slice().unwrap() }.is_empty());
+
+        let null = CoppSliceUsize {
+            data: ptr::null(),
+            len: 1,
+        };
+        assert!(matches!(
+            unsafe { null.as_slice() },
+            Err(CoppStatus::NullPointer)
+        ));
     }
 
     #[test]

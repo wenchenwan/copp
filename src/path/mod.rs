@@ -1,13 +1,49 @@
 //! Path abstraction for trajectory planning.
 //!
-//! The main entry point is [`Path`].  It supports two construction modes and a
-//! uniform evaluation API: pick the one that fits your use case:
+//! The main entry point is [`Path`]. Pick the constructor by the path data you own:
 //!
-//! | You have | Use |
-//! |---|---|
-//! | An analytic formula `q(s)` | [`Path::from_parametric`](crate::path::Path::from_parametric) |
-//! | A set of waypoint positions | [`Path::from_waypoints`](crate::path::Path::from_waypoints) |
-//! | Explicit derivatives from an external evaluator | [`Path::from_evaluator_2nd`](crate::path::Path::from_evaluator_2nd) / [`Path::from_evaluator_3rd`](crate::path::Path::from_evaluator_3rd) |
+//! | You have | Use | Notes |
+//! |---|---|---|
+//! | Analytic formula `q(s)` | [`Path::from_parametric`](crate::path::Path::from_parametric) | Computes derivatives up to third order by [`Jet3`] automatic differentiation. |
+//! | Waypoints the path must pass through | [`Path::from_waypoints_interpolating`](crate::path::Path::from_waypoints_interpolating) | Interpolates every column of a `(dim x n_points)` waypoint matrix. |
+//! | A reference polyline that may be approximated | [`Path::from_waypoints_fitting`](crate::path::Path::from_waypoints_fitting) | `C4` quintic fitting; per-axis tolerance defaults to `0.001`. |
+//! | Explicit `q/dq/ddq` evaluator | [`Path::from_evaluator_2nd`](crate::path::Path::from_evaluator_2nd) | Use for TOPP2/COPP2 or other workflows that do not need jerk. See [`PathEvaluator2nd`]. |
+//! | Explicit `q/dq/ddq/dddq` evaluator | [`Path::from_evaluator_3rd`](crate::path::Path::from_evaluator_3rd) | Use for TOPP3/COPP3 workflows. See [`PathEvaluator3rd`]. |
+//!
+//! The waypoint constructor families also provide borrowed-view companions:
+//! [`Path::from_waypoints_interpolating_view`] and
+//! [`Path::from_waypoints_fitting_view`]. They accept compatible strided
+//! column-major nalgebra views without requiring callers to first materialize a
+//! `DMatrix`.
+//!
+//! # Interpolating versus fitting waypoint paths
+//!
+//! [`Path::from_waypoints_interpolating`](crate::path::Path::from_waypoints_interpolating)
+//! constrains the path to pass through **every** input waypoint at its assigned
+//! parameter, up to floating-point roundoff. Choose it when each waypoint is a
+//! position or event that must be retained.
+//!
+//! [`Path::from_waypoints_fitting`](crate::path::Path::from_waypoints_fitting)
+//! instead treats adjacent columns as a reference polyline under one common
+//! parameter. The fitted curve is **not** required to pass through interior
+//! waypoints: selected axes may deviate from them within their configured
+//! tolerances. Their absolute error at the same parameter is numerically audited
+//! over every complete reference interval, while endpoint positions are retained
+//! up to floating-point roundoff. Configure axis selection, parameters,
+//! tolerances, and construction budgets with [`SmoothingConfig`] and
+//! [`SmoothingTolerance`]; inspect final bounds and refinement work through
+//! [`SmoothingReport`].
+//!
+//! Fitting is geometric preprocessing, not time parameterization. Values from
+//! the evaluation methods below are derivatives with respect to `s`; physical
+//! velocity, acceleration, and jerk also depend on the later time law `s(t)`.
+//!
+//! # API stability
+//!
+//! The waypoint interpolation and fitting constructor families, including
+//! their `_view` variants, are currently **unstable**. As additional algorithms
+//! are introduced, their names, signatures, configuration types, and
+//! method-selection interfaces may change in future releases.
 //!
 //! Once built, call one of the evaluation methods with a one-dimensional parameter slice:
 //!
@@ -16,56 +52,17 @@
 //! | [`Path::evaluate_q`](crate::path::Path::evaluate_q)         | position `q` only |
 //! | [`Path::evaluate_up_to_2nd`](crate::path::Path::evaluate_up_to_2nd) | `q`, `dq`, `ddq` |
 //! | [`Path::evaluate_up_to_3rd`](crate::path::Path::evaluate_up_to_3rd) | `q`, `dq`, `ddq`, `dddq` |
-//!
-//! # Examples
-//!
-//! ## Analytic path: automatic differentiation
-//!
-//! ```rust,no_run
-//! use copp::path::{Path, sin, cos};
-//! use copp::path::autodiff::Jet3;
-//!
-//! // Build a 2-DOF path: q0 = sin(s), q1 = cos(s), s in [0, 1]
-//! let path = Path::from_parametric(
-//!     |s: Jet3| vec![sin(s), cos(s)],
-//!     0.0, 1.0,
-//! ).unwrap();
-//!
-//! // Evaluate at 5 uniformly-spaced parameter values
-//! let s = [0.0, 0.25, 0.5, 0.75, 1.0];
-//! let out = path.evaluate_up_to_3rd(&s).unwrap();
-//! // out.q   : shape (2, 5)
-//! // out.dq  : Some, shape (2, 5)   first derivative w.r.t. s
-//! // out.dddq: Some, shape (2, 5)   third derivative w.r.t. s
-//! ```
-//!
-//! ## Spline path: waypoint interpolation
-//!
-//! ```rust,no_run
-//! use copp::path::{Path, SplineConfig};
-//! use nalgebra::DMatrix;
-//!
-//! // 2-DOF path with 5 waypoints; the spline passes exactly through each one.
-//! // waypoints shape: (dim=2, n_points=5)
-//! let waypoints = DMatrix::from_row_slice(2, 5, &[
-//!     0.0, 0.25, 0.5, 0.75, 1.0,   // dim 0
-//!     0.0, 0.1, -0.1, 0.2,  0.0,   // dim 1
-//! ]);
-//! let path = Path::from_waypoints(&waypoints, SplineConfig::default()).unwrap();
-//!
-//! let s = [0.0, 0.5, 1.0];
-//! let out = path.evaluate_q(&s).unwrap();
-//! // out.q shape (2, 3);  out.dq / ddq / dddq are all None
-//! ```
 
 pub mod autodiff;
 mod path_core;
+mod smoothing;
 pub mod spline;
 
 pub use autodiff::{Jet3, cos, exp, ln, powi, sin, sqrt};
 pub use path_core::{
     ParametricFn, Path, PathDerivatives, PathEvaluator, PathEvaluator2nd, PathEvaluator3rd,
 };
+pub use smoothing::{SmoothingConfig, SmoothingReport, SmoothingTolerance};
 pub use spline::{Parametrization, SplineConfig};
 
 #[cfg(test)]
@@ -202,7 +199,7 @@ mod tests {
         let sample_ms = start.elapsed().as_secs_f64() * 1e3;
 
         let start = Instant::now();
-        let path = super::Path::from_waypoints(&waypoints, SplineConfig::default())?;
+        let path = super::Path::from_waypoints_interpolating(&waypoints, SplineConfig::default())?;
         let build_ms = start.elapsed().as_secs_f64() * 1e3;
 
         let s = make_s_vector(N);

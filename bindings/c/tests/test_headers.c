@@ -35,11 +35,21 @@ int main(void)
         view,
         view,
     };
-
-    struct Topp2Problem topp2_problem = {NULL, 0, 0, 0.0, 0.0};
+    struct CoppSliceUsize usize_slice = {NULL, 0};
+    struct CoppSmoothingOptions smoothing_options = {
+        1e-3,
+        slice,
+        usize_slice,
+        slice,
+        20,
+        20000,
+        COPP_PATH_OUT_OF_RANGE_MODE_ERROR,
+    };
+    struct CoppSmoothingReport smoothing_report = {{NULL, 0, 0}, 0, 0, 0, 0, 0, {NULL, 0, 0}};
+    enum CoppStatus smoothing_status = COPP_STATUS_PATH_SMOOTHING;
+    struct Topp2Problem problem = {NULL, 0, 0, 0.0, 0.0};
     struct Topp2RaOptions ra_options = {1e-8, 1e-8, 1e-8, COPP_VERBOSITY_SILENT};
-    struct CoppReachSet2Result reach2_result = {{NULL, 0, 0}, {NULL, 0, 0}};
-
+    struct CoppReachSet2Result reach_set = {{NULL, 0, 0}, {NULL, 0, 0}};
     struct CoppObjective objective = {
         COPP_OBJECTIVE_KIND_TIME,
         1.0,
@@ -60,6 +70,7 @@ int main(void)
         1,
         1,
         1e-10,
+        slice,
     };
     struct Copp3Problem copp3_problem = {
         NULL,
@@ -74,15 +85,13 @@ int main(void)
         1e-10,
         &objective,
         1,
+        slice,
     };
-
-    enum CoppClarabelDirectSolveMethod direct_method =
-        COPP_CLARABEL_DIRECT_SOLVE_METHOD_AUTO;
     enum CoppClarabelSolverStatus solver_status = COPP_CLARABEL_SOLVER_STATUS_UNSOLVED;
     struct CoppClarabelLinearSolverInfo linsolver_info;
     struct CoppClarabelSettings clarabel_settings;
-    struct CoppClarabelOptions clarabel_options;
-    struct Copp2SocpResult copp2_socp_result;
+    struct CoppClarabelOptions socp_options;
+    struct Copp2SocpResult socp_result;
     struct Copp3SocpResult copp3_socp_result;
 
     (void)status;
@@ -93,22 +102,36 @@ int main(void)
     (void)usize_vec;
     (void)matrix;
     (void)path_options;
-    (void)topp2_problem;
+    (void)usize_slice;
+    (void)smoothing_options;
+    (void)smoothing_report;
+    (void)smoothing_status;
+    (void)COPP_VERSION_MAJOR;
+    (void)COPP_VERSION_MINOR;
+    (void)COPP_VERSION_PATCH;
+    (void)COPP_VERSION_STRING;
+    (void)copp_path_from_waypoints_interpolating;
+    (void)copp_path_from_waypoints;
+    (void)copp_smoothing_default_options;
+    (void)copp_path_from_waypoints_fitting;
+    (void)copp_path_smoothing_report;
+    (void)copp_smoothing_report_free;
+    (void)copp_robot_exceed_topp2;
+    (void)copp_robot_exceed_topp3;
+    (void)problem;
     (void)ra_options;
-    (void)reach2_result;
+    (void)reach_set;
     (void)copp2_problem;
     (void)profile3;
     (void)topp3_problem;
     (void)copp3_problem;
     (void)objective;
-    (void)direct_method;
     (void)solver_status;
     (void)linsolver_info;
     (void)clarabel_settings;
-    (void)clarabel_options;
-    (void)copp2_socp_result;
+    (void)socp_options;
+    (void)socp_result;
     (void)copp3_socp_result;
-
     (void)copp_version;
     (void)copp_status_message;
     (void)copp_last_error_code;
@@ -118,28 +141,16 @@ int main(void)
     (void)copp_clear_last_error;
     (void)copp_set_last_error_message;
     (void)copp_set_last_error_message_n;
-    (void)copp_vec_f64_free;
     (void)copp_vec_usize_free;
-    (void)copp_matrix_f64_free;
     (void)copp_profile_3rd_free;
     (void)copp_clarabel_default_options;
     (void)copp_clarabel_solution_to_profile_2nd;
     (void)copp_clarabel_solution_to_profile_3rd;
-
-    (void)copp_path_default_options;
-    (void)copp_path_from_waypoints;
-    (void)copp_path_from_evaluator_2nd;
-    (void)copp_path_from_evaluator_3rd;
-    (void)copp_path_dim;
-    (void)copp_path_s_range;
-    (void)copp_path_evaluate_up_to_2nd;
-    (void)copp_path_evaluate_up_to_3rd;
-    (void)copp_path_free;
-
-    (void)copp_robot_create;
-    (void)copp_robot_set_inverse_dynamics;
-    (void)copp_robot_clear_inverse_dynamics;
-    (void)copp_robot_append_s;
+    (void)copp_a_to_b_2nd;
+    (void)copp_s_to_t_3rd;
+    (void)copp_t_to_s_uniform_3rd;
+    (void)copp_t_to_s_non_uniform_3rd;
+    (void)copp_force_positive_a_3rd;
     (void)copp_robot_amax_substitute;
     (void)copp_robot_dim;
     (void)copp_robot_len;
@@ -160,41 +171,10 @@ int main(void)
     (void)copp_robot_pop_back_n;
     (void)copp_robot_pop_front_until;
     (void)copp_robot_pop_back_until;
-    (void)copp_robot_sample_path_2nd;
-    (void)copp_robot_sample_path_3rd;
     (void)copp_robot_set_q_2nd;
     (void)copp_robot_set_q_3rd;
-    (void)copp_add_raw_constraint_1st;
-    (void)copp_add_raw_constraint_2nd;
-    (void)copp_add_raw_constraint_3rd;
-    (void)copp_add_axial_velocity_limits;
-    (void)copp_add_axial_velocity_limits_matrix;
-    (void)copp_add_axial_acceleration_limits;
-    (void)copp_add_axial_acceleration_limits_matrix;
     (void)copp_add_axial_torque_limits;
-    (void)copp_add_axial_torque_limits_matrix;
-    (void)copp_add_axial_jerk_limits;
-    (void)copp_add_axial_jerk_limits_matrix;
-    (void)copp_robot_free;
-
-    (void)copp_a_to_b_2nd;
-    (void)copp_s_to_t_2nd;
-    (void)copp_t_to_s_uniform_2nd;
-    (void)copp_t_to_s_non_uniform_2nd;
-    (void)copp_s_to_t_3rd;
-    (void)copp_t_to_s_uniform_3rd;
-    (void)copp_t_to_s_non_uniform_3rd;
-    (void)copp_force_positive_a_3rd;
-
-    (void)topp2_ra_default_options;
-    (void)topp2_ra;
-    (void)copp_reach_set2_backward;
-    (void)copp_reach_set2_bidirectional;
-    (void)copp_reach_set2_result_free;
-
-    (void)copp2_socp;
-    (void)copp2_socp_expert;
-    (void)copp2_socp_result_free;
+    (void)copp_robot_clear_inverse_dynamics;
     (void)topp3_lp;
     (void)topp3_lp_expert;
     (void)topp3_socp;

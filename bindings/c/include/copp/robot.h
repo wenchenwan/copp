@@ -56,7 +56,7 @@ typedef enum CoppStatus (*CoppInverseDynamicsFn)(void *user_data,
  * On success, `*out_robot` receives a non-null handle that must be released
  * with `copp_robot_free`.
  *
- * \warning Safety
+ * \par Safety
  * `out_robot` must be valid for one `CoppRobot*` write. C callers can pass the
  * address of an ordinary pointer variable; heap allocation is not required for
  * the output pointer itself.
@@ -71,7 +71,29 @@ enum CoppStatus copp_robot_create(size_t dim, size_t capacity, struct CoppRobot 
  * `inverse_dynamics_user_data` must remain valid until replaced, cleared, or
  * the robot is freed.
  *
- * \warning Safety
+ * # Example
+ * The example below installs point dynamics explicitly as the robot's
+ * inverse-dynamics callback.
+ *
+ * ```c
+ * static enum CoppStatus point_dynamics(
+ *     void *user_data,
+ *     size_t dim,
+ *     const double *q,
+ *     const double *dq,
+ *     const double *ddq,
+ *     double *tau)
+ * {
+ *     for (size_t i = 0; i < dim; ++i) {
+ *         tau[i] = ddq[i];
+ *     }
+ *     return COPP_STATUS_OK;
+ * }
+ *
+ * check(copp_robot_set_inverse_dynamics(robot, point_dynamics, NULL));
+ * ```
+ *
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `inverse_dynamics`, when non-null, must not unwind and must write a
  * `dim`-element `tau` vector when returning `COPP_STATUS_OK`.
@@ -86,7 +108,7 @@ enum CoppStatus copp_robot_set_inverse_dynamics(struct CoppRobot *robot,
  * After this call, torque-related operations use default point dynamics
  * (`tau = ddq`).
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  */
 enum CoppStatus copp_robot_clear_inverse_dynamics(struct CoppRobot *robot);
@@ -97,7 +119,7 @@ enum CoppStatus copp_robot_clear_inverse_dynamics(struct CoppRobot *robot);
  * Empty input is accepted as a no-op.  Non-empty input must be strictly
  * increasing and must start after the current last stored station.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `s.data` must be valid for `s.len` reads when `s.len` is non-zero.
  */
@@ -111,7 +133,7 @@ enum CoppStatus copp_robot_append_s(struct CoppRobot *robot, struct CoppSliceF64
  * `[idx_s, idx_s + amax.len)`.  This is useful before TOPP3 solvers when a
  * TOPP2 profile is used as a tighter linearization/reachability seed.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `amax.data` must be valid for `amax.len` reads when `amax.len` is non-zero.
  */
@@ -122,7 +144,7 @@ enum CoppStatus copp_robot_amax_substitute(struct CoppRobot *robot,
 /**
  * Return the robot/path dimension stored in a robot handle.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_dim` must be valid for one `size_t` write.
  */
@@ -131,7 +153,7 @@ enum CoppStatus copp_robot_dim(const struct CoppRobot *robot, size_t *out_dim);
 /**
  * Return the current number of logical station samples stored in a robot.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_len` must be valid for one `size_t` write.
  */
@@ -140,7 +162,7 @@ enum CoppStatus copp_robot_len(const struct CoppRobot *robot, size_t *out_len);
 /**
  * Return the allocated station capacity of the robot constraint buffer.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_capacity` must be valid for one `size_t` write.
  */
@@ -149,7 +171,7 @@ enum CoppStatus copp_robot_capacity(const struct CoppRobot *robot, size_t *out_c
 /**
  * Report whether the robot constraint buffer currently has no stations.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_is_empty` must be valid for one `bool` write.
  */
@@ -160,7 +182,7 @@ enum CoppStatus copp_robot_is_empty(const struct CoppRobot *robot, bool *out_is_
  *
  * The active station window is `[idx_s_start, idx_s_end)`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_idx_s_start` must be valid for one `size_t` write.
  */
@@ -171,7 +193,7 @@ enum CoppStatus copp_robot_idx_s_start(const struct CoppRobot *robot, size_t *ou
  *
  * The active station window is `[idx_s_start, idx_s_end)`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_idx_s_end` must be valid for one `size_t` write.
  */
@@ -180,7 +202,7 @@ enum CoppStatus copp_robot_idx_s_end(const struct CoppRobot *robot, size_t *out_
 /**
  * Return the allocated row counts for first-, second-, and third-order constraints.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Every output pointer must be valid for one `size_t` write.
  */
@@ -192,7 +214,7 @@ enum CoppStatus copp_robot_constraint_rows(const struct CoppRobot *robot,
 /**
  * Read one station value `s[idx_s]` from the robot constraint buffer.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_s` must be valid for one `double` write.
  */
@@ -201,7 +223,7 @@ enum CoppStatus copp_robot_get_s(const struct CoppRobot *robot, size_t idx_s, do
 /**
  * Read one first-order upper bound `amax[idx_s]` from the robot.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_amax` must be valid for one `double` write.
  */
@@ -213,7 +235,7 @@ enum CoppStatus copp_robot_get_amax(const struct CoppRobot *robot, size_t idx_s,
  * On success, `out_s` owns a COPP-allocated vector and must be released with
  * `copp_vec_f64_free`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_s` must be valid for one `CoppVecF64` write.
  */
@@ -228,7 +250,7 @@ enum CoppStatus copp_robot_s_vec(const struct CoppRobot *robot,
  * On success, `out_amax` owns a COPP-allocated vector and must be released
  * with `copp_vec_f64_free`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * `out_amax` must be valid for one `CoppVecF64` write.
  */
@@ -243,7 +265,7 @@ enum CoppStatus copp_robot_amax_vec(const struct CoppRobot *robot,
  * On success, the three output matrices are `valid_rows x 1` column-major
  * matrices and must each be released with `copp_matrix_f64_free`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Every output pointer must be valid for one `CoppMatrixF64` write.
  */
@@ -259,7 +281,7 @@ enum CoppStatus copp_robot_acc_constraints_at(const struct CoppRobot *robot,
  * On success, the five output matrices are `valid_rows x 1` column-major
  * matrices and must each be released with `copp_matrix_f64_free`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Every output pointer must be valid for one `CoppMatrixF64` write.
  */
@@ -279,7 +301,7 @@ enum CoppStatus copp_robot_jerk_constraints_at(const struct CoppRobot *robot,
  * matrices are `valid_rows x 1` column-major matrices and must each be
  * released with `copp_matrix_f64_free`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Every output pointer must be valid for one `CoppMatrixF64` write.
  */
@@ -291,12 +313,84 @@ enum CoppStatus copp_robot_jerk_linear_constraints_at(const struct CoppRobot *ro
                                                       struct CoppMatrixF64 *out_jerk_max_linear);
 
 /**
+ * Evaluate the maximum TOPP2 constraint violations of a second-order profile.
+ *
+ * `a` holds `a[k] = dot{s}_k^2` on the stations
+ * `[idx_s_start, idx_s_start + a.len)`. The path acceleration of each
+ * interval is reconstructed by the TOPP2 relation
+ * `b[k] = (a[k+1] - a[k]) / (2 * (s[k+1] - s[k]))`, and the second-order
+ * rows of both endpoint stations are checked against that interval's `b`.
+ *
+ * `*out_exceed_1order` receives the maximum violation of
+ * `0 <= a[k] <= amax[k]`, and `*out_exceed_2order` the maximum violation of
+ * `acc_a * a + acc_b * b <= acc_max`. Each value is `<= 0` when the profile
+ * satisfies that constraint order and positive when it is violated.
+ *
+ * If the station range is not stored in the robot or `b` cannot be
+ * reconstructed from `a`, this still returns `COPP_STATUS_OK` and writes
+ * `NaN` to both outputs.
+ *
+ * \par Safety
+ * `robot` must be a non-null handle returned by `copp_robot_create`.
+ * `a.data` must be valid for `a.len` reads when `a.len` is non-zero. Every
+ * output pointer must be valid for one `double` write.
+ */
+enum CoppStatus copp_robot_exceed_topp2(const struct CoppRobot *robot,
+                                        size_t idx_s_start,
+                                        struct CoppSliceF64 a,
+                                        double *out_exceed_1order,
+                                        double *out_exceed_2order);
+
+/**
+ * Evaluate the maximum TOPP3 constraint violations of a third-order profile.
+ *
+ * `a` and `b` hold `a[k] = dot{s}_k^2` and `b[k] = ddot{s}_k` on the
+ * stations `[idx_s_start, idx_s_start + a.len)`. `num_stationary_start` and
+ * `num_stationary_end` are the profile's effective stationary interval
+ * counts, as returned in `CoppProfile3rd`.
+ *
+ * `*out_exceed_1order` receives the maximum violation of
+ * `0 <= a[k] <= amax[k]`, `*out_exceed_2order` the maximum violation of
+ * `acc_a * a[k] + acc_b * b[k] <= acc_max`, and `*out_exceed_3order` the
+ * maximum violation of the original nonlinear rows
+ * `sqrt(a) * (jerk_a*a + jerk_b*b + jerk_c*c + jerk_d) <= jerk_max`, not
+ * their linearization. Each interval contributes
+ * `c = (b[k+1] - b[k]) / (s[k+1] - s[k])` at both of its endpoints; the two
+ * stationary blocks are skipped because their constant-jerk model is not a
+ * finite difference of `b`. Each value is `<= 0` when the profile satisfies
+ * that constraint order and positive when it is violated.
+ *
+ * This certifies the profile that is actually delivered, so call it after
+ * any post-processing such as `copp_force_positive_a_3rd`, which rewrites `a`
+ * and `b` without knowing about the acceleration and jerk limits.
+ *
+ * If the station range is not stored in the robot, `a` and `b` differ in
+ * length or have fewer than two entries, `a` or `b` contains a non-finite
+ * value, or a station interval is not strictly increasing, this still returns
+ * `COPP_STATUS_OK` and writes `NaN` to all three outputs.
+ *
+ * \par Safety
+ * `robot` must be a non-null handle returned by `copp_robot_create`.
+ * `a.data` and `b.data` must be valid for `a.len` and `b.len` reads when
+ * non-empty. Every output pointer must be valid for one `double` write.
+ */
+enum CoppStatus copp_robot_exceed_topp3(const struct CoppRobot *robot,
+                                        size_t idx_s_start,
+                                        struct CoppSliceF64 a,
+                                        struct CoppSliceF64 b,
+                                        size_t num_stationary_start,
+                                        size_t num_stationary_end,
+                                        double *out_exceed_1order,
+                                        double *out_exceed_2order,
+                                        double *out_exceed_3order);
+
+/**
  * Clear all logical constraints stored in the robot.
  *
  * When `keep_idx_s` is true, the current global station origin is preserved;
  * otherwise the origin is reset to zero.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  */
 enum CoppStatus copp_robot_clear_constraints(struct CoppRobot *robot, bool keep_idx_s);
@@ -304,7 +398,7 @@ enum CoppStatus copp_robot_clear_constraints(struct CoppRobot *robot, bool keep_
 /**
  * Remove `n_cols` logical stations from the front of the robot buffer.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  */
 enum CoppStatus copp_robot_pop_front_n(struct CoppRobot *robot, size_t n_cols);
@@ -312,7 +406,7 @@ enum CoppStatus copp_robot_pop_front_n(struct CoppRobot *robot, size_t n_cols);
 /**
  * Remove `n_cols` logical stations from the back of the robot buffer.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  */
 enum CoppStatus copp_robot_pop_back_n(struct CoppRobot *robot, size_t n_cols);
@@ -320,7 +414,7 @@ enum CoppStatus copp_robot_pop_back_n(struct CoppRobot *robot, size_t n_cols);
 /**
  * Remove front stations so the kept window starts at `idx_s_cut` or later.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  */
 enum CoppStatus copp_robot_pop_front_until(struct CoppRobot *robot, size_t idx_s_cut);
@@ -328,7 +422,7 @@ enum CoppStatus copp_robot_pop_front_until(struct CoppRobot *robot, size_t idx_s
 /**
  * Remove back stations so the kept window ends before `idx_s_cut`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  */
 enum CoppStatus copp_robot_pop_back_until(struct CoppRobot *robot, size_t idx_s_cut);
@@ -339,7 +433,19 @@ enum CoppStatus copp_robot_pop_back_until(struct CoppRobot *robot, size_t idx_s_
  * The interval is `[idx_s_from, idx_s_to)`. The station values must already
  * have been appended to the robot.
  *
- * \warning Safety
+ * # Example
+ * The example below appends a station grid and samples second-order path
+ * derivatives into the robot constraint storage.
+ *
+ * ```c
+ * double s[] = {0.0, 0.5, 1.0};
+ * struct CoppRobot *robot = NULL;
+ * check(copp_robot_create(dim, 3, &robot));
+ * check(copp_robot_append_s(robot, (struct CoppSliceF64){s, 3}));
+ * check(copp_robot_sample_path_2nd(robot, path, 0, 3));
+ * ```
+ *
+ * \par Safety
  * `robot` and `path` must be non-null handles created by COPP and must remain
  * valid for the duration of this call.
  */
@@ -354,7 +460,16 @@ enum CoppStatus copp_robot_sample_path_2nd(struct CoppRobot *robot,
  * The interval is `[idx_s_from, idx_s_to)`. The station values must already
  * have been appended to the robot.
  *
- * \warning Safety
+ * # Example
+ * The example below samples third-order path derivatives over the current
+ * robot station grid.
+ *
+ * ```c
+ * check(copp_robot_append_s(robot, (struct CoppSliceF64){s, n}));
+ * check(copp_robot_sample_path_3rd(robot, path, 0, n));
+ * ```
+ *
+ * \par Safety
  * `robot` and `path` must be non-null handles created by COPP and must remain
  * valid for the duration of this call.
  */
@@ -375,7 +490,7 @@ enum CoppStatus copp_robot_sample_path_3rd(struct CoppRobot *robot,
  * interval.  Use `copp_robot_set_q_3rd` when third-order derivative data is
  * needed.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.  Non-empty
  * matrices must point to valid `double` arrays for their declared layouts.
  */
@@ -393,7 +508,7 @@ enum CoppStatus copp_robot_set_q_2nd(struct CoppRobot *robot,
  * input is the fast path; other valid `CoppMatrixViewF64` layouts are copied
  * once into column-major temporary storage.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.  Non-empty
  * matrices must point to valid `double` arrays for their declared layouts.
  */
@@ -414,7 +529,7 @@ enum CoppStatus copp_robot_set_q_3rd(struct CoppRobot *robot,
  * Contiguous column-major input is the fast path; other valid layouts are
  * copied once into column-major temporary storage.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty matrices must point to valid `double` arrays for their declared
  * layouts.
@@ -433,7 +548,7 @@ enum CoppStatus copp_add_raw_constraint_1st(struct CoppRobot *robot,
  * Contiguous column-major input is the fast path; other valid layouts are
  * copied once into column-major temporary storage.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty matrices must point to valid `double` arrays for their declared
  * layouts.
@@ -454,7 +569,7 @@ enum CoppStatus copp_add_raw_constraint_2nd(struct CoppRobot *robot,
  * Contiguous column-major input is the fast path; other valid layouts are
  * copied once into column-major temporary storage.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty matrices must point to valid `double` arrays for their declared
  * layouts.
@@ -474,7 +589,22 @@ enum CoppStatus copp_add_raw_constraint_3rd(struct CoppRobot *robot,
  * dimension.  The same per-axis limits are applied to every station in
  * `[start_idx_s, start_idx_s + len)`.  `len == 0` is accepted as a no-op.
  *
- * \warning Safety
+ * # Example
+ * The example below applies the same per-axis velocity box to every station
+ * in an interval.
+ *
+ * ```c
+ * double vmax[] = {1.0, 1.0, 1.0};
+ * double vmin[] = {-1.0, -1.0, -1.0};
+ * check(copp_add_axial_velocity_limits(
+ *     robot,
+ *     0,
+ *     n,
+ *     (struct CoppSliceF64){vmax, 3},
+ *     (struct CoppSliceF64){vmin, 3}));
+ * ```
+ *
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty slices must point to valid contiguous `double` values.
  */
@@ -493,7 +623,7 @@ enum CoppStatus copp_add_axial_velocity_limits(struct CoppRobot *robot,
  * input is the fast path; other valid layouts are copied once into
  * column-major temporary storage.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty matrices must point to valid `double` arrays for their declared
  * layouts.
@@ -510,7 +640,7 @@ enum CoppStatus copp_add_axial_velocity_limits_matrix(struct CoppRobot *robot,
  * robot dimension.  The same per-axis limits are applied to every station in
  * `[start_idx_s, start_idx_s + len)`.  `len == 0` is accepted as a no-op.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty slices must point to valid contiguous `double` values.
  */
@@ -529,7 +659,7 @@ enum CoppStatus copp_add_axial_acceleration_limits(struct CoppRobot *robot,
  * column-major input is the fast path; other valid layouts are copied once
  * into column-major temporary storage.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty matrices must point to valid `double` arrays for their declared
  * layouts.
@@ -553,7 +683,22 @@ enum CoppStatus copp_add_axial_acceleration_limits_matrix(struct CoppRobot *robo
  * If the robot has no stored inverse-dynamics callback, point dynamics
  * (`tau = ddq`) is used.
  *
- * \warning Safety
+ * # Example
+ * The example below applies broadcast torque limits over an interval that
+ * already has second-order path derivative data.
+ *
+ * ```c
+ * double tau_max[] = {40.0, 40.0, 40.0};
+ * double tau_min[] = {-40.0, -40.0, -40.0};
+ * check(copp_add_axial_torque_limits(
+ *     robot,
+ *     0,
+ *     n,
+ *     (struct CoppSliceF64){tau_max, 3},
+ *     (struct CoppSliceF64){tau_min, 3}));
+ * ```
+ *
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty slices must point to valid contiguous `double` values.
  * If a callback was set with `copp_robot_set_inverse_dynamics`, it must remain
@@ -581,7 +726,7 @@ enum CoppStatus copp_add_axial_torque_limits(struct CoppRobot *robot,
  * If the robot has no stored inverse-dynamics callback, point dynamics
  * (`tau = ddq`) is used.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty matrices must point to valid `double` arrays for their declared
  * layouts. If a callback was set with `copp_robot_set_inverse_dynamics`, it
@@ -603,7 +748,22 @@ enum CoppStatus copp_add_axial_torque_limits_matrix(struct CoppRobot *robot,
  * same interval, for example via `copp_robot_set_q_3rd` or
  * `copp_robot_sample_path_3rd`.
  *
- * \warning Safety
+ * # Example
+ * The example below applies broadcast jerk limits after third-order path
+ * derivative data has been stored.
+ *
+ * ```c
+ * double jmax[] = {5.0, 5.0, 5.0};
+ * double jmin[] = {-5.0, -5.0, -5.0};
+ * check(copp_add_axial_jerk_limits(
+ *     robot,
+ *     0,
+ *     n,
+ *     (struct CoppSliceF64){jmax, 3},
+ *     (struct CoppSliceF64){jmin, 3}));
+ * ```
+ *
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty slices must point to valid contiguous `double` values.
  */
@@ -626,7 +786,7 @@ enum CoppStatus copp_add_axial_jerk_limits(struct CoppRobot *robot,
  * same interval, for example via `copp_robot_set_q_3rd` or
  * `copp_robot_sample_path_3rd`.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must be a non-null handle returned by `copp_robot_create`.
  * Non-empty matrices must point to valid `double` arrays for their declared
  * layouts.
@@ -641,7 +801,7 @@ enum CoppStatus copp_add_axial_jerk_limits_matrix(struct CoppRobot *robot,
  *
  * Passing null is allowed and has no effect.
  *
- * \warning Safety
+ * \par Safety
  * `robot` must either be null or a handle returned by `copp_robot_create` that
  * has not already been freed.
  */

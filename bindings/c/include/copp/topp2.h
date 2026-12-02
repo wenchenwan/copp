@@ -50,7 +50,7 @@ typedef struct Topp2RaOptions {
 /**
  * Write default TOPP2-RA options into `out_options`.
  *
- * \warning Safety
+ * \par Safety
  * `out_options` must be valid for one `Topp2RaOptions` write.
  */
 enum CoppStatus topp2_ra_default_options(struct Topp2RaOptions *out_options);
@@ -62,7 +62,21 @@ enum CoppStatus topp2_ra_default_options(struct Topp2RaOptions *out_options);
  * `a(s) = (ds/dt)^2` profile over the closed station interval and must be
  * released with `copp_vec_f64_free`.
  *
- * \warning Safety
+ * # Example
+ * The example below solves a TOPP2-RA problem and releases the returned
+ * `a(s)` profile.
+ *
+ * ```c
+ * struct Topp2RaOptions options;
+ * struct Topp2Problem problem = {robot, 0, n - 1, 0.0, 0.0};
+ * struct CoppVecF64 a = {0};
+ *
+ * check(topp2_ra_default_options(&options));
+ * check(topp2_ra(problem, options, &a));
+ * copp_vec_f64_free(a);
+ * ```
+ *
+ * \par Safety
  * `problem.robot` must be a non-null handle returned by `copp_robot_create`
  * and must remain valid for the duration of this call.  The robot must not be
  * freed or mutated concurrently during the solve.  `out_a` must be valid for
@@ -102,7 +116,21 @@ typedef struct CoppReachSet2Result {
  * `idx_s_final - idx_s_start + 1`, ordered as `a_max` then `a_min`.  Release
  * them with `copp_reach_set2_result_free`.
  *
- * \warning Safety
+ * # Example
+ * The example below computes backward-only reachable intervals for a TOPP2
+ * problem.
+ *
+ * ```c
+ * struct Topp2RaOptions options;
+ * struct Topp2Problem problem = {robot, 0, n - 1, 0.0, 0.0};
+ * struct CoppReachSet2Result reach = {0};
+ *
+ * check(topp2_ra_default_options(&options));
+ * check(copp_reach_set2_backward(problem, options, &reach));
+ * copp_reach_set2_result_free(reach);
+ * ```
+ *
+ * \par Safety
  * `problem.robot` must be a non-null handle returned by `copp_robot_create`
  * and must remain valid for the duration of this call.  The robot must not be
  * freed or mutated concurrently.  `out_result` must be valid for one
@@ -122,7 +150,20 @@ enum CoppStatus copp_reach_set2_backward(struct Topp2Problem problem,
  * `idx_s_final - idx_s_start + 1`, ordered as `a_max` then `a_min`.  Release
  * them with `copp_reach_set2_result_free`.
  *
- * \warning Safety
+ * # Example
+ * The example below computes bidirectional reachable intervals while
+ * enforcing both endpoint boundary values.
+ *
+ * ```c
+ * struct Topp2RaOptions options;
+ * struct CoppReachSet2Result reach = {0};
+ *
+ * check(topp2_ra_default_options(&options));
+ * check(copp_reach_set2_bidirectional(problem, options, &reach));
+ * copp_reach_set2_result_free(reach);
+ * ```
+ *
+ * \par Safety
  * `problem.robot` must be a non-null handle returned by `copp_robot_create`
  * and must remain valid for the duration of this call.  The robot must not be
  * freed or mutated concurrently.  `out_result` must be valid for one
@@ -135,7 +176,7 @@ enum CoppStatus copp_reach_set2_bidirectional(struct Topp2Problem problem,
 /**
  * Release a reachable-set result returned by COPP.
  *
- * \warning Safety
+ * \par Safety
  * `result` must either be empty/null or have been returned by a successful
  * `copp_reach_set2_backward` / `copp_reach_set2_bidirectional` call.  Passing
  * arbitrary pointers or modified capacity fields is invalid.

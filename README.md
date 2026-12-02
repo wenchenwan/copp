@@ -1,8 +1,9 @@
 # COPP
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE) [![Website](https://img.shields.io/badge/website-copp.pro-2ff0d8)](https://copp.pro/) [![Docs](https://img.shields.io/badge/docs-docs.copp.pro-1f6feb)](https://docs.copp.pro/) [![Crates.io](https://img.shields.io/crates/v/copp.svg?color=b7410e)](https://crates.io/crates/copp) [![PyPI](https://img.shields.io/pypi/v/copp-py.svg?color=3A6DA8)](https://pypi.org/project/copp-py/)
+[![Rust](https://img.shields.io/badge/Rust-native-b7410e)](https://docs.rs/copp/latest/copp/) [![C](https://img.shields.io/badge/C-ABI-a8b9cc)](bindings/c/README.md) [![Python](https://img.shields.io/badge/Python-bindings-ffd43b)](bindings/python/README.md) [![C++](https://img.shields.io/badge/C%2B%2B-bindings-00599c)](bindings/cpp/README.md) [![MATLAB](https://img.shields.io/badge/MATLAB-toolbox-e16737)](https://www.mathworks.com/matlabcentral/fileexchange/184715-copp-convex-objective-path-parameterization)
 
-## <font color="#C00000">C</font>onvex-<font color="#C00000">O</font>bjective <font color="#C00000">P</font>ath <font color="#C00000">P</font>arameterization (Rust/C)
+## <font color="#C00000">C</font>onvex-<font color="#C00000">O</font>bjective <font color="#C00000">P</font>ath <font color="#C00000">P</font>arameterization
 
 This library targets **Optimal Path Parameterization (OPP)** for robotic trajectory generation. Typical application domains include robotic motion planning and CNC machining.
 
@@ -118,7 +119,7 @@ If your work uses RDDP methods from the PRO release, please cite:
 ```tex
 @article{wang2026reachability,
   title={Reachability-augmented dual dynamic programming for optimal path parameterization},
-  author={Wang, Yunan and Yan, Jizhou and Hu, Chuxiong and Li, Zeyang},
+  author={Yunan Wang and Jizhou Yan and Chuxiong Hu and Zeyang Li},
   journal={arXiv preprint arXiv:2605.19089},
   year={2026}
 }
@@ -127,12 +128,13 @@ If your work uses RDDP methods from the PRO release, please cite:
 For other use cases, please cite:
 
 ```tex
-@misc{thu2026copp,
-  title = {COPP: Convex-Objective Path Parameterization},
-  author = {Wang, Yunan and He, Suqin and Lin, Shize and Hu, Chuxiong},
-  year = {2026},
-  publisher = {GitHub},
-  howpublished = {\url{https://github.com/TOPP-THU/copp}}
+@inproceedings{wang2026copp,
+  title={{COPP}: An Open-Source Ultra-Fast Library for Convex-Objective Path Parameterization},
+  author={Wang, Yunan and He, Suqin and Lin, Shize and Hu, Chuxiong},
+  booktitle={American Control Conference},
+  pages={2335},
+  year={2026},
+  organization={IEEE}
 }
 ```
 
@@ -262,14 +264,18 @@ fn main() -> Result<(), CoppError> {
 
 ### API for Other languages
 
-- C: Please refer to [README.md for C](./bindings/c/README.md).
-- Bindings for other languages are under active development. Planned targets include C++, Python, and MATLAB. If you have suggestions for these language interfaces, please feel free to [contact us](#contact-us).
+- C: enable the Cargo `c` feature with `cargo build --release --lib --features c`, then refer to [README.md for C](./bindings/c/README.md).
+- Python: Please refer to [README.md for Python](./bindings/python/README.md).
+- C++: Please refer to [README.md for C++](./bindings/cpp/README.md).
+- MATLAB: enable the Cargo `matlab` feature with `cargo build --release --lib --features matlab`, then see [README.md for MATLAB](./bindings/matlab/README.md).
+
+If you have suggestions for these language interfaces, please feel free to [contact us](#contact-us), open an issue, or submit a pull request.
 
 ## PRO
 
 ### Open-source vs <font color="#C00000">**PRO**</font>
 
-The open-source release and PRO release provide complementary solvers for the above problem classes. Performance evaluations for each method are documented in the corresponding Rust test/example source files and summarized below. For challenging trajectory-planning tasks that require both high solution quality and robust numerical behavior, we recommend the PRO solvers. If you are interested in COPP PRO licensing or collaboration, please see [Contact Us](#contact-us).
+The open-source release and PRO release provide complementary solvers for the above problem classes. Performance evaluations for the open-source methods are documented in the corresponding Rust test/example source files; all methods are summarized below. For challenging trajectory-planning tasks that require both high solution quality and robust numerical behavior, we recommend the PRO solvers. If you are interested in COPP PRO licensing or collaboration, please see [Contact Us](#contact-us).
 
 | Problem class | Algorithm  | Availability                         | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------- | ---------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -329,11 +335,12 @@ In this test, TOPP methods still use traversal time as the optimization objectiv
 
 ## Contact Us
 
-For COPP PRO licensing, commercial collaboration, or technical consulting, please contact:
+For COPP PRO licensing, commercial collaboration, technical consulting, or general inquiries, please contact us at [hello@copp.pro](mailto:hello@copp.pro).
 
-+ [Mr. Yunan Wang](https://scholar.google.com/citations?user=RXaTo_kAAAAJ): wang-yn22@mails.tsinghua.edu.cn
-+ [Dr. Suqin He](https://github.com/hsqthu2012): hsq_thu2012@163.com
-+ [Dr. Shize Lin](https://github.com/thume4zzzz): linszthume@gmail.com
-+ [Prof. Chuxiong Hu](https://www.me.tsinghua.edu.cn/en/info/1275/2062.htm): cxhu@tsinghua.edu.cn
+Project maintainers:
 
-Furthermore, we thank [Jizhou Yan](https://github.com/yixing312) for his expertise on Rust and robotics.
++ [Mr. Yunan Wang](https://scholar.google.com/citations?user=RXaTo_kAAAAJ): [wang-yn22@mails.tsinghua.edu.cn](mailto:wang-yn22@mails.tsinghua.edu.cn)
++ [Dr. Suqin He](https://github.com/hsqthu2012): [hsq_thu2012@163.com](mailto:hsq_thu2012@163.com)
++ [Dr. Shize Lin](https://github.com/thume4zzzz).
+
+Furthermore, we would like to thank [Jizhou Yan](https://github.com/yixing312) for his expertise on Rust and robotics, to thank [Jun Chen](https://github.com/orgs/TOPP-THU/people/JCh4205) for his contribution to chattering elimination and his expertise on CNC machining, and to thank [Daoming Chen](https://github.com/Daoming-Chen) for his contribution to Python bindings.
